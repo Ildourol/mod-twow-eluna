@@ -1,0 +1,94 @@
+################################################################################
+# mod-twow-eluna Configuration
+################################################################################
+
+#
+#    Eluna.Enabled
+#        Description: Enable or disable the Eluna Lua engine.
+#                     When 0, only the startup config check runs and no Lua
+#                     states or runtime script hooks are registered.
+#        Default:     0 - (Disabled)
+#                     1 - (Enabled)
+
+Eluna.Enabled = 0
+
+#
+#    Eluna.TraceBack
+#        Description: Print detailed stack traces on Lua errors using
+#                     StackTracePlus (if available in extensions).
+#        Default:     0 - (Disabled)
+#                     1 - (Enabled)
+
+Eluna.TraceBack = 0
+
+#
+#    Eluna.ScriptPath
+#        Description: Path to the folder containing Lua scripts, relative to the
+#                     worldserver working directory or an absolute path.
+#        Default:     "lua_scripts"
+
+Eluna.ScriptPath = "lua_scripts"
+
+#
+#    Eluna.OnlyOnMaps
+#        Description: Comma-separated list of map IDs that should create per-map
+#                     Eluna states. Leave empty to enable on all maps.
+#        Default:     ""
+
+Eluna.OnlyOnMaps = ""
+
+#
+#    Eluna.ScriptReloader
+#        Description: Enable automatic script reloading when files change
+#                     (only supported on cores with file watcher support).
+#        Default:     0 - (Disabled)
+#                     1 - (Enabled)
+
+Eluna.ScriptReloader = 0
+
+#
+#    Eluna.RequirePaths
+#        Description: Additional Lua package.path entries (semicolon-separated).
+#        Default:     ""
+
+Eluna.RequirePaths = ""
+
+#
+#    Eluna.RequireCPaths
+#        Description: Additional Lua package.cpath entries (semicolon-separated).
+#        Default:     ""
+
+Eluna.RequireCPaths = ""
+
+#
+#    Eluna.UseUnsafeMethods
+#        Description: Allow Lua scripts to call potentially unsafe methods
+#                     (e.g. database/OS/file operations).
+#        Default:     1 - (Enabled)
+#                     0 - (Disabled)
+
+Eluna.UseUnsafeMethods = 1
+
+#
+#    Eluna.UseDeprecatedMethods
+#        Description: Allow Lua scripts to call deprecated Eluna API methods.
+#        Default:     1 - (Enabled)
+#                     0 - (Disabled)
+
+Eluna.UseDeprecatedMethods = 1
+
+#
+#    Eluna.ReloadCommand
+#        Description: Enable the "reload eluna" command.
+#        Default:     1 - (Enabled)
+#                     0 - (Disabled)
+
+Eluna.ReloadCommand = 1
+
+#
+#    Eluna.ReloadSecurityLevel
+#        Description: Minimum account security level required to run
+#                     "reload eluna".
+#        Default:     3 - (SEC_ADMINISTRATOR)
+
+Eluna.ReloadSecurityLevel = 3
