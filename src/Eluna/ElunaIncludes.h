@@ -20,6 +20,7 @@
 #include "GameEventMgr.h"
 #include "GossipDef.h"
 #include "GridNotifiers.h"
+#include "Spells/Spell.h"
 #include "GridNotifiersImpl.h"
 #include "Group.h"
 #include "Guild.h"

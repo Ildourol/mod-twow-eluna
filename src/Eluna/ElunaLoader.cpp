@@ -10,6 +10,7 @@
 #include "ElunaLoader.h"
 #include "ElunaUtility.h"
 #include "ModElunaStateMgr.h"
+#include "Maps/MapManager.h"
 #include <cerrno>
 #include <cstdlib>
 #include <fstream>

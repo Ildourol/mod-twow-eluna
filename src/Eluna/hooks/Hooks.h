@@ -7,7 +7,7 @@
 #ifndef _HOOKS_H
 #define _HOOKS_H
 
-#if defined ELUNA_CMANGOS
+#if defined(ELUNA_CMANGOS) || defined(ELUNA_VMANGOS)
 #include "Platform/Define.h"
 #endif
 #include <utility>

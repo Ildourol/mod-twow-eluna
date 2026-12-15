@@ -7,6 +7,7 @@
 
 #include "ModElunaStateMgr.h"
 #include "BindingMap.h"
+#include "Spells/SpellEntry.h"
 #include "BattleGround.h"
 #include "Chat.h"
 #include "Config/Config.h"
@@ -610,6 +611,8 @@ namespace
     {
     public:
         ModElunaGameEventScript() : GameEventScript("ModElunaGameEventScript") {}
+
+        bool IsDatabaseBound() const override { return false; }
 
         void OnStart(uint16 eventId) override
         {

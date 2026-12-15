@@ -5,6 +5,7 @@
 */
 #include "ElunaSpellWrapper.h"
 #include "ElunaIncludes.h"
+#include "Spells/Spell.h"
 #include "ElunaTemplate.h"
 
 ElunaProcInfo::ElunaProcInfo(Unit* actor, Unit* actionTarget, uint32 typeMask,

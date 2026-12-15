@@ -7,6 +7,7 @@
 // Eluna
 #include "LuaEngine.h"
 #include "ElunaIncludes.h"
+#include "Spells/Spell.h"
 #include "ElunaTemplate.h"
 #include "ElunaUtility.h"
 

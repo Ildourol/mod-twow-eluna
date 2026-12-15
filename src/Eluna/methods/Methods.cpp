@@ -8,6 +8,7 @@
 #include "LuaEngine.h"
 #include "ElunaEventMgr.h"
 #include "ElunaIncludes.h"
+#include "Spells/Spell.h"
 #include "ElunaTemplate.h"
 #include "ElunaUtility.h"
 #include "LuaValue.h"

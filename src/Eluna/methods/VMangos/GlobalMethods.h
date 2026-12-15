@@ -1553,10 +1553,7 @@ namespace LuaGlobalFunctions
         {
             if (save)
             {
-#pragma push_macro("GetGameObjectTemplate")
-#undef GetGameObjectTemplate
-                const GameObjectInfo* gInfo = eObjectMgr->GetGameObjectTemplate(entry);
-#pragma pop_macro("GetGameObjectTemplate")
+                const GameObjectInfo* gInfo = eObjectMgr->GetGameObjectInfo(entry);
                 if (!gInfo)
                 {
                     E->Push();
