@@ -2996,20 +2996,20 @@ namespace LuaGlobalFunctions
         { "CreateLuaEvent", &LuaGlobalFunctions::CreateLuaEvent },
         { "RemoveEventById", &LuaGlobalFunctions::RemoveEventById },
         { "RemoveEvents", &LuaGlobalFunctions::RemoveEvents },
-        { "PerformIngameSpawn", &LuaGlobalFunctions::PerformIngameSpawn },
+        { "PerformIngameSpawn", &LuaGlobalFunctions::PerformIngameSpawn, METHOD_REG_WORLD }, // World state method only in multistate
         { "CreatePacket", &LuaGlobalFunctions::CreatePacket },
-        { "AddVendorItem", &LuaGlobalFunctions::AddVendorItem },
-        { "VendorRemoveItem", &LuaGlobalFunctions::VendorRemoveItem },
-        { "VendorRemoveAllItems", &LuaGlobalFunctions::VendorRemoveAllItems },
-        { "Kick", &LuaGlobalFunctions::Kick },
-        { "Ban", &LuaGlobalFunctions::Ban },
-        { "SaveAllPlayers", &LuaGlobalFunctions::SaveAllPlayers },
-        { "SendMail", &LuaGlobalFunctions::SendMail },
-        { "AddTaxiPath", &LuaGlobalFunctions::AddTaxiPath },
+        { "AddVendorItem", &LuaGlobalFunctions::AddVendorItem, METHOD_REG_WORLD }, // World state method only in multistate
+        { "VendorRemoveItem", &LuaGlobalFunctions::VendorRemoveItem, METHOD_REG_WORLD }, // World state method only in multistate
+        { "VendorRemoveAllItems", &LuaGlobalFunctions::VendorRemoveAllItems, METHOD_REG_WORLD }, // World state method only in multistate
+        { "Kick", &LuaGlobalFunctions::Kick, METHOD_REG_WORLD }, // World state method only in multistate
+        { "Ban", &LuaGlobalFunctions::Ban, METHOD_REG_WORLD }, // World state method only in multistate
+        { "SaveAllPlayers", &LuaGlobalFunctions::SaveAllPlayers, METHOD_REG_WORLD }, // World state method only in multistate
+        { "SendMail", &LuaGlobalFunctions::SendMail, METHOD_REG_WORLD }, // World state method only in multistate
+        { "AddTaxiPath", &LuaGlobalFunctions::AddTaxiPath, METHOD_REG_WORLD }, // World state method only in multistate
         { "CreateInt64", &LuaGlobalFunctions::CreateLongLong },
         { "CreateUint64", &LuaGlobalFunctions::CreateULongLong },
-        { "StartGameEvent", &LuaGlobalFunctions::StartGameEvent },
-        { "StopGameEvent", &LuaGlobalFunctions::StopGameEvent }
+        { "StartGameEvent", &LuaGlobalFunctions::StartGameEvent, METHOD_REG_WORLD }, // World state method only in multistate
+        { "StopGameEvent", &LuaGlobalFunctions::StopGameEvent, METHOD_REG_WORLD } // World state method only in multistate
     };
 }
 #endif

@@ -194,12 +194,17 @@ namespace LuaItem
         if (ItemLocale const* il = eObjectMgr->GetItemLocale(temp->ItemId))
             name = il->Name[locale];
 
+        // An item without an owner (dropped, in a chest, in the mail) has no
+        // player level; the link's level field is 0 then, as for an item the
+        // core builds a link for itself.
+        Player* owner = item->GetOwner();
+
         std::ostringstream oss;
         oss << "|c" << std::hex << ItemQualityColors[temp->Quality] << std::dec <<
             "|Hitem:" << temp->ItemId << ":" <<
             item->GetEnchantmentId(PERM_ENCHANTMENT_SLOT) << ":" <<
             item->GetItemRandomPropertyId() << ":" << item->GetItemSuffixFactor() << ":" <<
-            (uint32)item->GetOwner()->GetLevel() << "|h[" << name << "]|h|r";
+            (uint32)(owner ? owner->GetLevel() : 0) << "|h[" << name << "]|h|r";
 
         E->Push(oss.str());
         return 1;

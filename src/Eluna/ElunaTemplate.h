@@ -13,6 +13,8 @@ extern "C"
 #include "lualib.h"
 #include "lauxlib.h"
 };
+#include <cstring>
+#include <mutex>
 #include "LuaEngine.h"
 #include "ElunaUtility.h"
 #include "ElunaCompat.h"
@@ -44,6 +46,9 @@ public:
     virtual void* GetObjIfValid() const = 0;
     // Returns pointer to the wrapped object's type name
     const char* GetTypeName() const { return type_name; }
+    // True when the object belongs to another map than the state's bound map
+    // (GetObjIfValid then returns nullptr)
+    virtual bool IsOnOtherMap() const { return false; }
 #if !defined TRACKABLE_PTR_NAMESPACE
     // Invalidates the pointer if it should be invalidated
     virtual void Invalidate() = 0;
@@ -87,6 +92,39 @@ ElunaConstrainedObjectRef<T> GetWeakPtrFor(T const* obj)
 
 #endif
 
+#if defined ELUNA_VMANGOS && !defined TRACKABLE_PTR_NAMESPACE
+/*
+ * The map an object belongs to when it is pushed, or nullptr for an object
+ * that is not bound to a map.
+ *
+ * Each map is updated by its own thread and a map's Lua state runs on that
+ * thread, so a map state must not use objects of another map (for example a
+ * player found with GetPlayerByGUID while their map is updating on another
+ * thread). Without trackable pointers this core has no BoundMap check of its
+ * own, so the map is taken here and checked in GetObjIfValid. The world state
+ * (no bound map) runs on the world thread while no map updates and may use
+ * objects of any map.
+ *
+ * One overload per registered map-bound type, defined in ElunaTemplate.cpp:
+ * an exact match does not depend on the type being complete where a push is
+ * compiled. Any other type (Group, Guild, Quest, ...) is not map-bound.
+ */
+Map const* ElunaGetObjectMap(Object const* obj);
+Map const* ElunaGetObjectMap(WorldObject const* obj);
+Map const* ElunaGetObjectMap(Unit const* obj);
+Map const* ElunaGetObjectMap(Player const* obj);
+Map const* ElunaGetObjectMap(Creature const* obj);
+Map const* ElunaGetObjectMap(GameObject const* obj);
+Map const* ElunaGetObjectMap(Corpse const* obj);
+Map const* ElunaGetObjectMap(Item const* obj);
+Map const* ElunaGetObjectMap(Map const* obj);
+template <typename T>
+Map const* ElunaGetObjectMap(T const* /*obj*/)
+{
+    return nullptr;
+}
+#endif
+
 template <typename T>
 class ElunaObjectImpl : public ElunaObject
 {
@@ -106,15 +144,27 @@ public:
     }
 #else
     ElunaObjectImpl(Eluna* E, T* obj, char const* tname) : ElunaObject(E, tname), _obj(obj), callstackid(E->GetCallstackId())
+#if defined ELUNA_VMANGOS
+        , objMap(ElunaGetObjectMap(static_cast<T const*>(obj)))
+#endif
     {
     }
 
     void* GetObjIfValid() const override
     {
-        if (callstackid == E->GetCallstackId())
+        if (callstackid == E->GetCallstackId() && !IsOnOtherMap())
             return _obj;
 
         return nullptr;
+    }
+
+    bool IsOnOtherMap() const override
+    {
+#if defined ELUNA_VMANGOS
+        return objMap && E->GetBoundMap() && objMap != E->GetBoundMap();
+#else
+        return false;
+#endif
     }
 
     void Invalidate() override { callstackid = 1; }
@@ -126,6 +176,9 @@ private:
 #else
     void* _obj;
     uint64 callstackid;
+#if defined ELUNA_VMANGOS
+    Map const* objMap;
+#endif
 #endif
 };
 
@@ -207,7 +260,15 @@ public:
         // pop nil
         lua_pop(L, 1);
 
-        tname = name;
+        // tname is one static per type, shared by every Lua state of the
+        // process, and states are made and reloaded on different map threads
+        // (each map state reloads on its own thread after .reload eluna). It
+        // was stored again by every Register: a data race with the other
+        // states' Register and with their Push/Check reading it. The name is
+        // the same for every state, so it is stored once.
+        static std::once_flag tnameOnce;
+        std::call_once(tnameOnce, [name]() { tname = name; });
+        ASSERT(std::strcmp(tname, name) == 0);
 
         // create metatable for userdata of this type
         luaL_newmetatable(L, tname);
@@ -423,7 +484,10 @@ public:
         if (!obj)
         {
             char buff[256];
-            snprintf(buff, 256, "%s expected, got pointer to nonexisting (invalidated) object (%s). Check your code.", tname, luaL_typename(L, narg));
+            if (elunaObj->IsOnOtherMap())
+                snprintf(buff, 256, "%s expected, got an object on another map (%s): refused, a map's Lua state only uses objects on its own map.", tname, luaL_typename(L, narg));
+            else
+                snprintf(buff, 256, "%s expected, got pointer to nonexisting (invalidated) object (%s). Check your code.", tname, luaL_typename(L, narg));
             if (error)
             {
                 luaL_argerror(L, narg, buff);

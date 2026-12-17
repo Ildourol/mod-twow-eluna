@@ -46,11 +46,23 @@ namespace LuaAura
     /**
      * Returns the level of the [Unit] that casted the [Spell] that caused this [Aura] to be applied.
      *
-     * @return uint32 caster_level
+     * The caster is found by its GUID, so it can be gone while the aura is
+     * still on its target (a DoT from a despawned add); nil is returned then.
+     *
+     * @return uint32 caster_level, or nil when the caster is gone
      */
     int GetCasterLevel(Eluna* E, Aura* aura)
     {
-        E->Push(aura->GetCaster()->GetLevel());
+        Unit* caster = aura->GetCaster();
+        // Also nil for a caster on another map: a map state only reads objects
+        // of its own map, and a player caster is looked up on every map.
+        if (!caster || (E->GetBoundMap() && ElunaGetObjectMap(caster) != E->GetBoundMap()))
+        {
+            E->Push();
+            return 1;
+        }
+
+        E->Push(caster->GetLevel());
         return 1;
     }
 

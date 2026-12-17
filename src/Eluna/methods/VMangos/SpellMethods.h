@@ -7,6 +7,8 @@
 #ifndef SPELLMETHODS_H
 #define SPELLMETHODS_H
 
+#include "Objects/TradeData.h"
+
 /***
  * An instance of a spell, created when the spell is cast by a [Unit].
  *
@@ -113,14 +115,57 @@ namespace LuaSpell
      */
     int GetTarget(Eluna* E, Spell* spell)
     {
-        if (GameObject* target = spell->m_targets.getGOTarget())
+        // The caster is a WorldObject: a game object can cast too.
+        WorldObject* caster = spell->GetCaster();
+        Map* map = caster ? caster->GetMap() : nullptr;
+
+        // The target pointers kept in m_targets are refreshed only by
+        // SpellCastTargets::Update in Spell::update while the spell is casting.
+        // A projectile that went to SPELL_STATE_DELAYED stays in the caster's
+        // spell list until it lands, and if its target is deleted meanwhile the
+        // cached pointers are freed memory. The guids stay valid, so the
+        // targets are looked up again, as SpellCastTargets::Update does.
+        //
+        // The item target is the caster player's item, found the way
+        // SpellCastTargets::Update finds it: TARGET_FLAG_ITEM carries the item
+        // guid. TARGET_FLAG_TRADE_ITEM is an item in the trade partner's offer,
+        // which is how a trade enchant reaches Lua, and it comes in two forms:
+        // a slot number (0..TRADE_SLOT_COUNT-1) before Spell::cast, and the
+        // item's real guid after it, because Spell::cast calls
+        // SpellCastTargets::updateTradeSlotItem before the cast hook while the
+        // flag stays set.
+        Item* item = nullptr;
+        if (Player* player = caster ? caster->ToPlayer() : nullptr)
+        {
+            if (spell->m_targets.m_targetMask & TARGET_FLAG_ITEM)
+                item = player->GetItemByGuid(spell->m_targets.getItemTargetGuid());
+            else if (spell->m_targets.m_targetMask & TARGET_FLAG_TRADE_ITEM)
+            {
+                ObjectGuid itemGuid = spell->m_targets.getItemTargetGuid();
+                TradeData* trade = player->GetTradeData();
+                TradeData* trader = trade ? trade->GetTraderData() : nullptr;
+                if (trader)
+                {
+                    if (itemGuid.GetRawValue() < TRADE_SLOT_COUNT)
+                        item = trader->GetItem(TradeSlots(itemGuid.GetRawValue()));
+                    else
+                    {
+                        TradeSlots slot = trader->GetTradeSlotForItem(itemGuid);
+                        if (slot != TRADE_SLOT_INVALID)
+                            item = trader->GetItem(slot);
+                    }
+                }
+            }
+        }
+
+        if (GameObject* target = map ? map->GetGameObject(spell->m_targets.getGOTargetGuid()) : nullptr)
             E->Push(target);
-        else if (Item* target = spell->m_targets.getItemTarget())
+        else if (item)
+            E->Push(item);
+        else if (Corpse* target = map ? map->GetCorpse(spell->m_targets.getCorpseTargetGuid()) : nullptr)
             E->Push(target);
-        else if (Corpse* target = spell->GetCaster()->GetMap()->GetCorpse(spell->m_targets.getCorpseTargetGuid()))
-            E->Push(target);
-        else if (Unit* target = spell->m_targets.getUnitTarget())
-            E->Push(target);
+        else
+            E->Push(caster ? ObjectAccessor::GetUnit(*caster, spell->m_targets.getUnitTargetGuid()) : nullptr);
         return 1;
     }
 

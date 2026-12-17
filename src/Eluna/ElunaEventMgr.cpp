@@ -68,8 +68,8 @@ void ElunaEventProcessor::SetStates(LuaEventState state)
         return;
     }
 
-    for (auto& [time, event] : eventList)
-        event->SetState(state);
+    for (auto& entry : eventList)
+        entry.second->SetState(state);
 
     if (state == LUAEVENT_STATE_ERASE)
         eventMap.clear();
@@ -83,8 +83,8 @@ void ElunaEventProcessor::ClearAllEvents()
         return;
     }
 
-    for (auto& [time, event] : eventList)
-        RemoveEvent(event);
+    for (auto& entry : eventList)
+        RemoveEvent(entry.second);
 
     deferredOps.clear();
     eventList.clear();
@@ -154,18 +154,23 @@ void ElunaEventProcessor::ProcessDeferredOps()
     std::vector<DeferredOp> ops;
     ops.swap(deferredOps);
 
-    using Handler = void(*)(ElunaEventProcessor*, DeferredOp&);
-    static constexpr Handler handlers[] =
-    {
-        [](ElunaEventProcessor* self, DeferredOp& op)     { self->AddEvent(op.event); },
-        [](ElunaEventProcessor* self, DeferredOp& op)     { self->SetState(op.eventId, op.state); },
-        [](ElunaEventProcessor* self, DeferredOp& op)     { self->SetStates(op.state); },
-        [](ElunaEventProcessor* self, DeferredOp& /*op*/) { self->ClearAllEvents(); }
-    };
-
     for (DeferredOp& op : ops)
     {
-        handlers[op.type](this, op);
+        switch (op.type)
+        {
+            case DeferredOpType::AddEvent:
+                AddEvent(op.event);
+                break;
+            case DeferredOpType::SetState:
+                SetState(op.eventId, op.state);
+                break;
+            case DeferredOpType::SetStates:
+                SetStates(op.state);
+                break;
+            case DeferredOpType::ClearAll:
+                ClearAllEvents();
+                break;
+        }
     }
 }
 
@@ -188,6 +193,7 @@ EventMgr::~EventMgr()
     objectProcessors.clear();
     processors.clear();
     objectProcessorsPendingDelete.clear();
+    replacedObjectProcessors.clear();
 }
 
 void EventMgr::UpdateProcessors(uint32 diff)
@@ -208,6 +214,13 @@ void EventMgr::UpdateProcessors(uint32 diff)
 void EventMgr::SetAllEventStates(LuaEventState state)
 {
     for (auto* processor : processors)
+        processor->SetStates(state);
+
+    // Replaced processors are no longer in `processors` but are destroyed
+    // only at the next cleanup. A reload (ERASE) must reach their events too:
+    // their references belong to the state being closed, and unreferencing
+    // them in the new state would free its live references.
+    for (auto& processor : replacedObjectProcessors)
         processor->SetStates(state);
 }
 
@@ -230,6 +243,27 @@ uint64 EventMgr::CreateObjectProcessor(WorldObject* obj)
 #else
     uint64 id = obj->GetObjectGuid().GetRawValue();
 #endif
+
+    auto existing = objectProcessors.find(id);
+    if (existing != objectProcessors.end())
+    {
+        // Still live: the object already has its processor here.
+        if (!existing->second->pendingDeletion)
+            return id;
+
+        // Flagged for deletion but not cleaned up yet. emplace below would
+        // keep the old entry and destroy the new processor while `processors`
+        // still held its pointer (use after free in UpdateProcessors).
+        // ABORT, not ERASE: the state is alive, so the old processor's
+        // events free their Lua function references when it is destroyed.
+        ElunaEventProcessor* old = existing->second.get();
+        old->SetStates(LUAEVENT_STATE_ABORT);
+        processors.erase(old);
+        objectProcessorsPendingDelete.erase(id);
+        replacedObjectProcessors.push_back(std::move(existing->second));
+        objectProcessors.erase(existing);
+    }
+
     auto proc = std::make_unique<ElunaEventProcessor>(this, obj);
     ElunaEventProcessor* raw = proc.get();
 
@@ -268,12 +302,19 @@ void EventMgr::CleanupObjectProcessors()
         if (it == objectProcessors.end())
             continue;
 
+        // ABORT, not ERASE: ERASE keeps the event's Lua function reference
+        // (it is for a closed or reloaded state, whose references are gone).
+        // This state is alive, so the processor's destructor must unref every
+        // pending event, or each object that leaves its map or is destroyed
+        // with a timer pending leaves its function (and everything the
+        // function's upvalues reach) in the registry for the state's lifetime.
         ElunaEventProcessor* p = it->second.get();
-        p->SetStates(LUAEVENT_STATE_ERASE);
+        p->SetStates(LUAEVENT_STATE_ABORT);
 
         processors.erase(p);
         objectProcessors.erase(it);
     }
 
     objectProcessorsPendingDelete.clear();
+    replacedObjectProcessors.clear();
 }

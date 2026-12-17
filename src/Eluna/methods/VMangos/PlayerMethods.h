@@ -3606,8 +3606,8 @@ namespace LuaPlayer
         { "UnbindInstance", &LuaPlayer::UnbindInstance },
         { "UnbindAllInstances", &LuaPlayer::UnbindAllInstances },
         { "RemoveFromBattlegroundRaid", &LuaPlayer::RemoveFromBattlegroundRaid },
-        { "KickPlayer", &LuaPlayer::KickPlayer },
-        { "LogoutPlayer", &LuaPlayer::LogoutPlayer },
+        { "KickPlayer", &LuaPlayer::KickPlayer, METHOD_REG_WORLD }, // World state method only in multistate
+        { "LogoutPlayer", &LuaPlayer::LogoutPlayer, METHOD_REG_WORLD }, // World state method only in multistate
         { "SendTrainerList", &LuaPlayer::SendTrainerList },
         { "SendListInventory", &LuaPlayer::SendListInventory },
         { "SendShowBank", &LuaPlayer::SendShowBank },

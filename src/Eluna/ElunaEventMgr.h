@@ -160,6 +160,10 @@ private:
     GlobalProcessorsMap globalProcessors;
     ObjectProcessorMap objectProcessors;
     std::unordered_set<uint64> objectProcessorsPendingDelete;
+    // Flagged processors replaced by a new one for the same id (an object that
+    // left and came back before the next cleanup); destroyed at the cleanup,
+    // as one of them may be the processor whose Update is on the stack.
+    std::vector<std::unique_ptr<ElunaEventProcessor>> replacedObjectProcessors;
 
     Eluna* E;
 
