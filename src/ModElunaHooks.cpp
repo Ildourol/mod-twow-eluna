@@ -25,10 +25,14 @@
 #include "Player.h"
 #include "ScriptObjects.h"
 #include "Spell.h"
+#include "World.h"
+#include "Weather.h"
 #include "WorldPacket.h"
 #include "WorldSession.h"
 
 #include <string>
+
+void ClampModElunaThreads();
 
 namespace
 {
@@ -39,8 +43,9 @@ namespace
     {
         if (Eluna* mapE = sModElunaStateMgr->GetEluna(obj))
             fn(mapE);
-        if (Eluna* globalE = sModElunaStateMgr->GetGlobalEluna())
-            fn(globalE);
+        if (sModElunaStateMgr->IsWorldThread())
+            if (Eluna* globalE = sModElunaStateMgr->GetGlobalEluna())
+                fn(globalE);
     }
 
     template<typename Fn>
@@ -48,8 +53,9 @@ namespace
     {
         if (Eluna* mapE = sModElunaStateMgr->GetEluna(map))
             fn(mapE);
-        if (Eluna* globalE = sModElunaStateMgr->GetGlobalEluna())
-            fn(globalE);
+        if (sModElunaStateMgr->IsWorldThread())
+            if (Eluna* globalE = sModElunaStateMgr->GetGlobalEluna())
+                fn(globalE);
     }
 
     template<typename Fn>
@@ -61,11 +67,12 @@ namespace
             if (fn(mapE) != defaultVal)
                 result = !defaultVal;
         }
-        if (Eluna* globalE = sModElunaStateMgr->GetGlobalEluna())
-        {
-            if (fn(globalE) != defaultVal)
-                result = !defaultVal;
-        }
+        if (sModElunaStateMgr->IsWorldThread())
+            if (Eluna* globalE = sModElunaStateMgr->GetGlobalEluna())
+            {
+                if (fn(globalE) != defaultVal)
+                    result = !defaultVal;
+            }
         return result;
     }
 
@@ -88,12 +95,9 @@ namespace
     class ModElunaWorldScript final : public WorldScript
     {
     public:
-        ModElunaWorldScript() : WorldScript("ModElunaWorldScript") {}
-
-        void OnBeforeConfigLoad(bool reload) override
+        ModElunaWorldScript() : WorldScript("ModElunaWorldScript")
         {
-            if (reload && g_runtimeScriptsRegistered)
-                sElunaConfig->Initialize();
+            sModElunaStateMgr->SetWorldThread();
         }
 
         void OnAfterConfigLoad(bool reload) override
@@ -108,7 +112,11 @@ namespace
                 return;
             }
 
+            if (!sModElunaStateMgr->IsWorldThread())
+                return;
             sElunaConfig->Initialize();
+            if (sElunaConfig->IsElunaEnabled())
+                ClampModElunaThreads();
             sModElunaStateMgr->ForEachEluna([reload](Eluna* E)
             {
                 E->OnConfigLoad(reload);
@@ -117,6 +125,7 @@ namespace
 
         void OnStartup() override
         {
+            sModElunaStateMgr->SetWorldThread();
             if (!g_runtimeScriptsRegistered || !sConfig.GetBoolDefault("Eluna.Enabled", false))
             {
                 sLog.Out(LOG_SCRIPTS, LOG_LVL_BASIC, "[Eluna] Disabled (Eluna.Enabled = 0). No Lua states allocated.");
@@ -135,9 +144,12 @@ namespace
 
         void OnShutdown() override
         {
+            sModElunaStateMgr->SetWorldThread();
             if (!g_runtimeScriptsRegistered)
                 return;
 
+            if (!sModElunaStateMgr->IsWorldThread())
+                return;
             sModElunaStateMgr->ForEachEluna([](Eluna* E)
             {
                 E->OnShutdown();
@@ -147,7 +159,7 @@ namespace
 
         void OnOpenStateChange(bool open) override
         {
-            if (!g_runtimeScriptsRegistered)
+            if (!g_runtimeScriptsRegistered || !sModElunaStateMgr->IsWorldThread())
                 return;
 
             sModElunaStateMgr->ForEachEluna([open](Eluna* E)
@@ -158,7 +170,7 @@ namespace
 
         void OnShutdownInitiate(uint32 shutdownMask, uint32 exitCode) override
         {
-            if (!g_runtimeScriptsRegistered)
+            if (!g_runtimeScriptsRegistered || !sModElunaStateMgr->IsWorldThread())
                 return;
 
             sModElunaStateMgr->ForEachEluna([shutdownMask, exitCode](Eluna* E)
@@ -169,7 +181,7 @@ namespace
 
         void OnShutdownCancel() override
         {
-            if (!g_runtimeScriptsRegistered)
+            if (!g_runtimeScriptsRegistered || !sModElunaStateMgr->IsWorldThread())
                 return;
 
             sModElunaStateMgr->ForEachEluna([](Eluna* E)
@@ -180,9 +192,11 @@ namespace
 
         void OnUpdate(uint32 diff) override
         {
+            sModElunaStateMgr->SetWorldThread();
             if (!g_runtimeScriptsRegistered)
                 return;
 
+            sModElunaStateMgr->ProcessPendingGlobalEventReleases();
             if (Eluna* globalE = sModElunaStateMgr->GetGlobalEluna())
             {
                 globalE->UpdateEluna(diff);
@@ -196,15 +210,37 @@ namespace
     public:
         ModElunaAllMapScript() : AllMapScript("ModElunaAllMapScript") {}
 
+        InstanceData* GetInstanceData(Map* map) const override
+        {
+            if (!map)
+                return nullptr;
+
+            // Creates/loads the map's Lua state on demand; Eluna only returns
+            // an ElunaInstanceAI when map/instance event bindings exist.
+            Eluna* mapE = sModElunaStateMgr->CreateMapEluna(map);
+            return mapE ? mapE->GetInstanceData(map) : nullptr;
+        }
+
         void OnCreateMap(Map* map) override
         {
-            sModElunaStateMgr->CreateMapEluna(map);
-            DispatchToMapAndGlobal(map, [map](Eluna* E) { E->OnCreate(map); });
+            if (Eluna* mapE = sModElunaStateMgr->CreateMapEluna(map))
+                mapE->OnCreate(map);
+            if (sModElunaStateMgr->IsWorldThread())
+            {
+                if (Eluna* globalE = sModElunaStateMgr->GetGlobalEluna())
+                    globalE->OnCreate(map);
+            }
         }
 
         void OnDestroyMap(Map* map) override
         {
-            DispatchToMapAndGlobal(map, [map](Eluna* E) { E->OnDestroy(map); });
+            if (Eluna* mapE = sModElunaStateMgr->GetMapElunaForLifecycle(map))
+                mapE->OnDestroy(map);
+            if (sModElunaStateMgr->IsWorldThread())
+            {
+                if (Eluna* globalE = sModElunaStateMgr->GetGlobalEluna())
+                    globalE->OnDestroy(map);
+            }
             sModElunaStateMgr->DestroyMapEluna(map);
         }
 
@@ -216,17 +252,26 @@ namespace
         void OnPlayerLeaveAll(Map* map, Player* player) override
         {
             DispatchToMapAndGlobal(map, [map, player](Eluna* E) { E->OnPlayerLeave(map, player); });
+            sModElunaStateMgr->ReleaseObjectEventsForMap(player, map);
         }
 
         void OnMapUpdate(Map* map, uint32 diff) override
         {
+            sModElunaStateMgr->SetMapUpdateThread(map);
             if (Eluna* mapE = sModElunaStateMgr->GetEluna(map))
             {
                 mapE->UpdateEluna(diff);
                 mapE->OnMapUpdate(map, diff);
             }
-            if (Eluna* globalE = sModElunaStateMgr->GetGlobalEluna())
-                globalE->OnMapUpdate(map, diff);
+        }
+
+        void OnWeatherChange(Map const* map, Weather* weather, uint32 zone, uint32 state, float grade) override
+        {
+            if (!map || !weather)
+                return;
+
+            if (Eluna* mapE = sModElunaStateMgr->GetEluna(map))
+                mapE->OnChange(weather, zone, static_cast<WeatherState>(state), grade);
         }
     };
 
@@ -305,6 +350,37 @@ namespace
             DispatchToMapAndGlobal(player, [player, spell, skipCheck](Eluna* E) { E->OnSpellCast(player, spell, skipCheck); });
         }
 
+        void OnFirstLogin(Player* player) override
+        {
+            if (player && player->GetSession() && player->GetSession()->IsHeadless())
+                return;
+
+            DispatchToMapAndGlobal(player, [player](Eluna* E) { E->OnFirstLogin(player); });
+        }
+
+        bool CanSendChatMessage(Player* player, uint32& type, uint32& lang, std::string& msg) override
+        {
+            if (!player)
+                return true;
+
+            bool allow = true;
+            auto apply = [&](Eluna* E)
+            {
+                std::string stateMsg = msg;
+                if (!E->OnChat(player, type, lang, stateMsg))
+                    allow = false;
+                msg = stateMsg;
+            };
+
+            if (Eluna* mapE = sModElunaStateMgr->GetEluna(player))
+                apply(mapE);
+            if (sModElunaStateMgr->IsWorldThread())
+                if (Eluna* globalE = sModElunaStateMgr->GetGlobalEluna())
+                    apply(globalE);
+
+            return allow;
+        }
+
         void OnLogin(Player* player) override
         {
             if (player && player->GetSession() && player->GetSession()->IsHeadless())
@@ -379,37 +455,6 @@ namespace
         }
     };
 
-    class ModElunaServerScript final : public ServerScript
-    {
-    public:
-        ModElunaServerScript() : ServerScript("ModElunaServerScript") {}
-
-        bool CanPacketSend(WorldSession* session, WorldPacket const& packet) override
-        {
-            if (!session || session->IsHeadless())
-                return true;
-
-            Player* player = session->GetPlayer();
-            return DispatchBoolToMapAndGlobal(player, true, [session, &packet](Eluna* E)
-            {
-                return E->OnPacketSend(session, packet);
-            });
-        }
-
-        bool CanPacketReceive(WorldSession* session, WorldPacket const& packet) override
-        {
-            if (!session || session->IsHeadless())
-                return true;
-
-            Player* player = session->GetPlayer();
-            WorldPacket& mutablePacket = const_cast<WorldPacket&>(packet);
-            return DispatchBoolToMapAndGlobal(player, true, [session, &mutablePacket](Eluna* E)
-            {
-                return E->OnPacketReceive(session, mutablePacket);
-            });
-        }
-    };
-
     class ModElunaAllCommandScript final : public AllCommandScript
     {
     public:
@@ -453,6 +498,8 @@ namespace
         void OnCreatureRemoveWorld(Creature* creature) override
         {
             DispatchToMapAndGlobal(creature, [creature](Eluna* E) { E->OnRemoveFromWorld(creature); });
+            if (Map* map = creature ? creature->FindMap() : nullptr)
+                sModElunaStateMgr->ReleaseObjectEventsForMap(creature, map);
         }
 
         bool CanCreatureGossipHello(Player* player, Creature* creature) override
@@ -483,9 +530,16 @@ namespace
             DispatchToMapAndGlobal(go, [go](Eluna* E) { E->OnAddToWorld(go); });
         }
 
+        void OnGameObjectSpawn(GameObject* go) override
+        {
+            DispatchToMapAndGlobal(go, [go](Eluna* E) { E->OnSpawn(go); });
+        }
+
         void OnGameObjectRemoveWorld(GameObject* go) override
         {
             DispatchToMapAndGlobal(go, [go](Eluna* E) { E->OnRemoveFromWorld(go); });
+            if (Map* map = go ? go->FindMap() : nullptr)
+                sModElunaStateMgr->ReleaseObjectEventsForMap(go, map);
         }
 
         void OnGameObjectUpdate(GameObject* go, uint32 diff) override
@@ -665,10 +719,14 @@ namespace
             if (!bg)
                 return;
 
-            sModElunaStateMgr->ForEachEluna([bg](Eluna* E)
+            Map* bgMap = bg->GetBgMap();
+            if (Eluna* mapE = sModElunaStateMgr->GetEluna(bgMap))
+                mapE->OnBGStart(bg, bg->GetTypeID(), bg->GetInstanceID());
+            if (sModElunaStateMgr->IsWorldThread())
             {
-                E->OnBGStart(bg, bg->GetTypeID(), bg->GetInstanceID());
-            });
+                if (Eluna* globalE = sModElunaStateMgr->GetGlobalEluna())
+                    globalE->OnBGStart(bg, bg->GetTypeID(), bg->GetInstanceID());
+            }
         }
 
         void OnBattlegroundEnd(BattleGround* bg, uint32 winner) override
@@ -676,10 +734,14 @@ namespace
             if (!bg)
                 return;
 
-            sModElunaStateMgr->ForEachEluna([bg, winner](Eluna* E)
+            Map* bgMap = bg->GetBgMap();
+            if (Eluna* mapE = sModElunaStateMgr->GetEluna(bgMap))
+                mapE->OnBGEnd(bg, bg->GetTypeID(), bg->GetInstanceID(), static_cast<Team>(winner));
+            if (sModElunaStateMgr->IsWorldThread())
             {
-                E->OnBGEnd(bg, bg->GetTypeID(), bg->GetInstanceID(), static_cast<Team>(winner));
-            });
+                if (Eluna* globalE = sModElunaStateMgr->GetGlobalEluna())
+                    globalE->OnBGEnd(bg, bg->GetTypeID(), bg->GetInstanceID(), static_cast<Team>(winner));
+            }
         }
     };
 
@@ -693,6 +755,34 @@ namespace
             DispatchToMapAndGlobal(player, [player, gold](Eluna* E) { E->OnLootMoney(player, gold); });
         }
     };
+} // namespace
+
+void ClampModElunaThreads()
+{
+    bool limited = false;
+    auto limit = [&](eConfigUInt32Values index, uint32 value)
+    {
+        if (sWorld.getConfig(index) > value)
+        {
+            sWorld.setConfig(index, value);
+            limited = true;
+        }
+    };
+
+    limit(CONFIG_UINT32_CONTINENTS_MOTIONUPDATE_THREADS, 0);
+    limit(CONFIG_UINT32_MAP_OBJECTSUPDATE_THREADS, 1);
+    limit(CONFIG_UINT32_MAP_VISIBILITYUPDATE_THREADS, 1);
+    limit(CONFIG_UINT32_MTCELLS_THREADS, 0);
+
+    static bool logged = false;
+    if (limited && !logged)
+    {
+        logged = true;
+        sLog.Out(LOG_SCRIPTS, LOG_LVL_BASIC,
+            "[Eluna] thread limits applied (Continents.MotionUpdate.Threads=0, "
+            "MapUpdate.ObjectsUpdate.MaxThreads=1, MapUpdate.VisibilityUpdate.MaxThreads=1, "
+            "MapUpdate.Continents.MTCells.Threads=0).");
+    }
 }
 
 void RegisterModElunaWorldScript()
@@ -706,10 +796,10 @@ void RegisterModElunaRuntimeScripts()
         return;
 
     g_runtimeScriptsRegistered = true;
+    sWorld.SetChatWorldThreadRequired(true);
 
     new ModElunaAllMapScript();
     new ModElunaPlayerScript();
-    new ModElunaServerScript();
     new ModElunaAllCommandScript();
     new ModElunaAllCreatureScript();
     new ModElunaAllGameObjectScript();

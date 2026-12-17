@@ -9,11 +9,15 @@
 
 void RegisterModElunaWorldScript();
 void RegisterModElunaRuntimeScripts();
+void ClampModElunaThreads();
 
 void Addmod_twow_elunaScripts()
 {
     RegisterModElunaWorldScript();
 
     if (sConfig.GetBoolDefault("Eluna.Enabled", false))
+    {
+        ClampModElunaThreads();
         RegisterModElunaRuntimeScripts();
+    }
 }
