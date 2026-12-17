@@ -15,3 +15,21 @@ Copy `conf/mod-twow-eluna.conf.dist` to your server's `modules/mod-twow-eluna.co
 Eluna.Enabled = 1
 ```
 Place Lua scripts in `lua_scripts/` (extensions are copied to `lua_scripts/extensions/` on build/install).
+
+## Build (opt-in, isolated)
+
+`mod-twow-eluna` is disabled in normal module builds and builds nothing when
+`MODULE_MOD_TWOW_ELUNA` is left at its default (`default`). It does not modify
+the core or `TortoiseBots-extended`; keep all Eluna code in this repository.
+
+To compile it, explicitly opt in:
+
+```sh
+cmake -S <core> -B <build> -DMODULES=static -DMODULE_MOD_TWOW_ELUNA=static
+```
+
+When enabled, the module compiles into its own static target (`mod_twow_eluna`)
+with its own `lualib` linkage and include directories; it is not added to the
+shared `modules` target's sources or public include directories. The module
+loader still registers `Addmod_twow_elunaScripts()` so runtime behavior stays
+disabled unless `Eluna.Enabled = 1` in the module config.
