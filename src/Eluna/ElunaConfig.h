@@ -61,6 +61,7 @@ public:
 
 private:
     bool _configBoolValues[CONFIG_ELUNA_BOOL_COUNT];
+    bool m_initialized;
     std::string _configStringValues[CONFIG_ELUNA_STRING_COUNT];
     uint32 _configUInt32Values[CONFIG_ELUNA_INT_COUNT];
 

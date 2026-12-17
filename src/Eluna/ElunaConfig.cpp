@@ -16,6 +16,7 @@
 #include <cctype>
 
 ElunaConfig::ElunaConfig()
+    : m_initialized(false)
 {
 }
 
@@ -31,8 +32,13 @@ ElunaConfig::~ElunaConfig()
 
 void ElunaConfig::Initialize()
 {
-    // Load bools
-    SetConfig(CONFIG_ELUNA_ENABLED, "Eluna.Enabled", true);
+    // Eluna.Enabled is a startup switch: keep the value read on first load so
+    // a config reload cannot partially enable or disable live Lua states.
+    if (!m_initialized)
+    {
+        SetConfig(CONFIG_ELUNA_ENABLED, "Eluna.Enabled", true);
+        m_initialized = true;
+    }
     SetConfig(CONFIG_ELUNA_TRACEBACK, "Eluna.TraceBack", false);
     SetConfig(CONFIG_ELUNA_SCRIPT_RELOADER, "Eluna.ScriptReloader", false);
     SetConfig(CONFIG_ELUNA_ENABLE_UNSAFE, "Eluna.UseUnsafeMethods", true);
