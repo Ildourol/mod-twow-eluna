@@ -575,7 +575,7 @@ namespace
         {
             return DispatchBoolToMapAndGlobal(player, false, [player, item, &targets](Eluna* E)
             {
-                return E->OnUse(player, item, targets);
+                return !E->OnUse(player, item, targets);
             });
         }
 
