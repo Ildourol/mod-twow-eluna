@@ -66,3 +66,8 @@ stays disabled unless `Eluna.Enabled = 1` in the module config.
 - `LUA_VERSION` defaults to `lua52` (Lua 5.2.4). Accepted values: `luajit`, `lua51`, `lua52`, `lua53`, `lua54` (override with e.g. `-DLUA_VERSION=lua51`).
 - `LUA_STATIC` defaults to `ON` on Windows and `OFF` elsewhere.
 - For non-LuaJIT builds, `LUA_COMPAT_MODULE` is added to `lualib` (falling back to `lualib_static`) and to the Eluna target.
+
+## License & Credits
+- Upstream Eluna Lua Engine (`https://elunaluaengine.github.io/`) sources under `src/` are licensed under the **GNU General Public License v3 (`GPL-3.0`)** per their existing file headers (Copyright (C) 2010–2024 Eluna Lua Engine). The full GPLv3 text is provided in [LICENSE](LICENSE) (the upstream source headers reference `DOCS/LICENSE.md`, which is not included in this repository).
+- Bundled extension `StackTracePlus` (`src/Eluna/extensions/StackTracePlus/`) is licensed under the **MIT License** (Copyright (c) 2010 Ignacio Burgueño); see [src/Eluna/extensions/StackTracePlus/LICENSE](src/Eluna/extensions/StackTracePlus/LICENSE).
+- All existing upstream GPLv3 source headers and third-party notices are preserved unchanged.
