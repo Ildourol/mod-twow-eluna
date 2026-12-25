@@ -39,6 +39,7 @@ elseif(TORTOISE_MODULE_CMAKE_PHASE STREQUAL "POST_TARGETS")
 
       target_include_directories(${_ELUNA_ISOLATED_TARGET} PRIVATE
         ${MODULES_COMMON_INCLUDES}
+        "${CMAKE_BINARY_DIR}/generated"
         "${CMAKE_CURRENT_LIST_DIR}/src"
         "${CMAKE_CURRENT_LIST_DIR}/src/Eluna"
         "${CMAKE_CURRENT_LIST_DIR}/src/Eluna/hooks"
