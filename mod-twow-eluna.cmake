@@ -1,12 +1,13 @@
 # mod-twow-eluna stays opt-in at build time: core's module loop defaults every
 # module to the build's MODULES linkage, so only an explicit
-# -DMODULE_MOD_TWOW_ELUNA=static builds Eluna. A default (unset "default")
+# -DMODULE_MOD_TWOW_ELUNA=static (recommended, isolated target) or
+# -DMODULE_MOD_TWOW_ELUNA=dynamic builds Eluna. A default (unset "default")
 # module value disables it here, which keeps Eluna and lualib out of normal
 # server builds entirely.
 if(TORTOISE_MODULE_CMAKE_PHASE STREQUAL "DISCOVERY")
   if(NOT "${MODULE_MOD_TWOW_ELUNA}" STREQUAL "static" AND NOT "${MODULE_MOD_TWOW_ELUNA}" STREQUAL "dynamic")
     set(MODULE_LINKAGE "disabled")
-    message(STATUS "mod-twow-eluna: disabled (pass -DMODULE_MOD_TWOW_ELUNA=static to build it)")
+    message(STATUS "mod-twow-eluna: disabled (pass -DMODULE_MOD_TWOW_ELUNA=static, or dynamic on Linux/POSIX, to build it)")
     return()
   endif()
 

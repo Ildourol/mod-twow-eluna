@@ -3,10 +3,39 @@
 ################################################################################
 
 #
+# Build note:
+#   This module is opt-in at build time. Configure the core with
+#     -DMODULES=static -DMODULE_MOD_TWOW_ELUNA=static
+#   (or -DMODULE_MOD_TWOW_ELUNA=dynamic on Linux/POSIX; core rejects dynamic
+#   modules on Windows) to compile it; otherwise the module
+#   is not built and none of these options take effect.
+#
+# Runtime note:
+#   See README.md for VMaNGOS-specific status (Eluna.ScriptReloader is inert,
+#   reload eluna is implemented via command interception, and enabling Eluna
+#   clamps world thread settings in memory).
+#
+
+#
 #    Eluna.Enabled
-#        Description: Enable or disable the Eluna Lua engine.
-#                     When 0, only the startup config check runs and no Lua
-#                     states or runtime script hooks are registered.
+#        Description: Startup-only switch to enable or disable the Eluna Lua
+#                     engine. When 0 (or when this key is absent), only the
+#                     startup config check and module hook registration run;
+#                     no Lua states or runtime script hooks are allocated and
+#                     "reload eluna" is not intercepted. Changing this value
+#                     requires a server restart; config reload does not toggle
+#                     live Lua states.
+#
+#                     Side effects when enabled (in-memory only; never written
+#                     back to worldserver.conf): ClampModElunaThreads() lowers
+#                       Continents.MotionUpdate.Threads          -> max 0
+#                       MapUpdate.ObjectsUpdate.MaxThreads       -> max 1
+#                       MapUpdate.VisibilityUpdate.MaxThreads    -> max 1
+#                       MapUpdate.Continents.MTCells.Threads     -> max 0
+#                     and runtime registration sets the world chat-thread
+#                     requirement (CMSG_MESSAGECHAT is handled on the world
+#                     thread instead of async chat threads). Restore the
+#                     original values by restarting with Eluna disabled.
 #        Default:     0 - (Disabled)
 #                     1 - (Enabled)
 
@@ -38,11 +67,17 @@ Eluna.ScriptPath = "lua_scripts"
 Eluna.OnlyOnMaps = ""
 
 #
-#    Eluna.ScriptReloader
-#        Description: Enable automatic script reloading when files change
-#                     (only supported on cores with file watcher support).
-#        Default:     0 - (Disabled)
-#                     1 - (Enabled)
+#    Eluna.ScriptReloader   [INERT on VMaNGOS - no effect]
+#        Description: Legacy automatic script-reload file-watcher toggle.
+#                     The value is parsed and stored, but it is never read by
+#                     this module. The watcher implementation exists only under
+#                     ELUNA_TRINITY (efsw) and InitializeFileWatcher() has no
+#                     call site; on ELUNA_VMANGOS builds no watcher is compiled.
+#                     Scripts are NOT re-read automatically when files change.
+#                     Use "reload eluna ..." (see Eluna.ReloadCommand) or
+#                     restart the server to re-read scripts from disk.
+#        Default:     0 - (Disabled; inert)
+#                     1 - (No effect on VMaNGOS)
 
 Eluna.ScriptReloader = 0
 
@@ -79,7 +114,16 @@ Eluna.UseDeprecatedMethods = 1
 
 #
 #    Eluna.ReloadCommand
-#        Description: Enable the "reload eluna" command.
+#        Description: Enable interception of the "reload eluna [mapId]"
+#                     chat/console command. There is no core command-table
+#                     entry: when Eluna is active at startup, the module's
+#                     AllCommandScript hook catches commands starting with
+#                     "reload eluna" before core dispatch and triggers an
+#                     asynchronous script-cache rescan plus state reload.
+#                     Omitted mapId (or -2) reloads all states; -1 reloads the
+#                     global state only; -3 rescans the cache without reloading
+#                     states; otherwise the numeric value is used as a map ID.
+#                     Has no effect when Eluna.Enabled = 0 at startup.
 #        Default:     1 - (Enabled)
 #                     0 - (Disabled)
 
@@ -87,8 +131,9 @@ Eluna.ReloadCommand = 1
 
 #
 #    Eluna.ReloadSecurityLevel
-#        Description: Minimum account security level required to run
-#                     "reload eluna".
-#        Default:     3 - (SEC_ADMINISTRATOR)
+#        Description: Minimum account security level (AccountTypes value)
+#                     required for an in-game player to use "reload eluna".
+#                     Console commands (no player session) bypass this check.
+#        Default:     3 - (SEC_GAMEMASTER; SEC_ADMINISTRATOR is 6 in this core)
 
 Eluna.ReloadSecurityLevel = 3
